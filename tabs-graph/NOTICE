@@ -1,0 +1,15 @@
+Tab Bar (tabs-graph)
+
+This folder holds a modified copy of Herdr Desktop's shipped `tabs` mod,
+version 0.1.15, from https://github.com/herdrdev/herdr-app, copyright the
+Herdr authors, licensed under the Apache License, Version 2.0 (LICENSE in
+this folder). The window-control SVG icons (win-*.svg) are Herdr Desktop's,
+unchanged.
+
+Modifications copyright 2026 cris-achiardi, under the same license:
+panel buttons for Git, GitHub, Skills and Scripts; every panel button opens
+and closes its mod as a pane in the shown tab instead of the side panel, lit
+while that pane exists; a right-click menu on the buttons (open below / to
+the right), drawn by this mod as a popup; a Workspace link that opens the
+workspaces mod; a dot on the GitHub button from shared("github.attention").
+main.js says so at the top.
