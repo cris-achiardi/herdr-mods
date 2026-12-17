@@ -40,6 +40,8 @@ Herdr's shipped layouts and mods are read-only and restored on every start, so o
 herdr-app do pane.split '{"direction":"right","mod":"skills"}'
 ```
 
+Or from the command palette: **Open Skills as a pane below** / **to the right**. A pane splits, zooms, closes and is dragged by its grip like a terminal, so Skills can sit above or below another panel in the same tab. It belongs to that tab.
+
 Props: `cwd` pins the pane to one folder; `open` (a name) starts on that skill; `filter` starts filtered.
 
 ## What it runs
@@ -57,6 +59,7 @@ No network access. It writes nothing.
 - It lists what is on disk. It does not know whether Claude Code has a skill disabled, and for skills synced from claude.ai it assumes the `/anthropic-skills:<name>` form.
 - Skills in subfolders of the project are not found, only those of the focused folder and its parents.
 - Built and used on Windows with Herdr 0.1.15 and Claude Code 2.1. macOS and Linux are untested.
+- As a pane it belongs to the tab it was opened in; other tabs don't show it. Its pane header shows the mod's name in lowercase (`skills`), not its title.
 
 ## License
 

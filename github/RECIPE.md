@@ -45,7 +45,7 @@ Until the detail arrives the title and state come from the list row and the body
 ## How it behaves
 
 - Agent statuses (working, blocked, done, idle) are not shown. Only the refresh icon animates.
-- The repository is found from the focused pane's live folder (else the focused terminal's, else the active space's folder), on that space's machine, exactly as the shipped `changes` mod does. Focusing a terminal in another repository reloads the panel for it; another folder of the same repository reloads nothing.
+- The repository is found from the focused pane's live folder (else the focused terminal's, else the active space's folder), on that space's machine, exactly as the shipped `changes` mod does. When the focused pane is a mod pane (this panel opened as a pane, or another mod's), it has no folder: the first terminal pane of the same tab stands in for it. Focusing a terminal in another repository reloads the panel for it; another folder of the same repository reloads nothing.
 - It reloads when shown data is older than 2 minutes, checked every 3 s, and when refresh is clicked. While its layout block is hidden, or is not the shown child of its stack, it makes no requests; it catches up within 3 s of being shown.
 - Clicking a tab switches lists; the choice is kept in `localStorage`. Both repository lists load together.
 - "For you" is loaded once for every repository and does not depend on the folder: "This repo" filters the same rows by repository, so switching asks nothing. The scope is kept in `localStorage`. It reloads when older than 2 minutes while the panel is shown, and every 5 minutes while it is hidden, which keeps the attention count current.
@@ -94,6 +94,8 @@ Until the detail arrives the title and state come from the list row and the body
   Optional, the attention dot: give `panelButton` a fourth argument and draw a 6px `accent` dot after the label when it is true, then pass `shared("github.attention") > 0` for the GitHub button.
 
 - No layout change at all: `herdr-app do pane.split '{"direction":"right","mod":"github"}'` opens it as a pane.
+- `mod.json` adds two command-palette entries, "Open GitHub as a pane below" and "Open GitHub as a pane to the right": `pane.split` with `{direction: "down" | "right", mod: "github"}`, splitting the focused pane.
+- Optional, the tab bar button as a pane toggle (the person's `tabs-graph` copy does this): a click on the GitHub button closes the `github` mod pane of the shown tab if there is one (`panes()` row with `tab` the shown tab and `mod === "github"`, however it was opened), else opens one with `pane.split`: `down` under another panel pane of the tab if one is there, else `right` of the focused pane. The button is lit while that pane exists. A right-click opens a popup (the tab bar mod itself, props `{ role: "panel-menu", panel: "github" }`) with "Open as pane below" and "Open as pane to the right". The button no longer shows the side panel, and `enabled` drops `"github"` so a space that remembered it doesn't reopen it there.
 
 ## Watch out
 

@@ -1,1 +1,24 @@
-{ "place": "none", "title": "Scripts" }
+{
+  "place": "none",
+  "title": "Scripts",
+  "palette": [
+    {
+      "title": "Open Scripts as a pane below",
+      "command": "pane.split",
+      "args": {
+        "direction": "down",
+        "mod": "scripts"
+      },
+      "words": "package.json npm panel pane"
+    },
+    {
+      "title": "Open Scripts as a pane to the right",
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "scripts"
+      },
+      "words": "package.json npm panel pane"
+    }
+  ]
+}

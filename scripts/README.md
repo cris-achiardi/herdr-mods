@@ -39,6 +39,8 @@ Herdr's shipped layouts and mods are read-only and restored on every start, so o
 herdr-app do pane.split '{"direction":"right","mod":"scripts"}'
 ```
 
+Or from the command palette: **Open Scripts as a pane below** / **to the right**. A pane splits, zooms, closes and is dragged by its grip like a terminal, so Scripts can sit above or below another panel in the same tab. It belongs to that tab.
+
 Props: `cwd` pins the pane to one folder; `filter` starts filtered.
 
 ## What it runs
@@ -57,6 +59,7 @@ The panel itself has no network access and writes no files.
 - A new pane opens to the right of the focused pane; there is no choice of place.
 - The menu lists at most six open shells, from the shown space only. Running in one of them types a `cd` first when that shell is in another folder.
 - Built and used on Windows with Herdr 0.1.15. macOS and Linux are untested.
+- As a pane it belongs to the tab it was opened in; other tabs don't show it. Its pane header shows the mod's name in lowercase (`scripts`), not its title.
 
 ## License
 

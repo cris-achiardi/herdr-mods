@@ -40,6 +40,8 @@ Open it as a pane beside your terminal:
 herdr-app do pane.split '{"direction":"right","mod":"github"}'
 ```
 
+Or from the command palette: **Open GitHub as a pane below** / **to the right**. A pane splits, zooms, closes and is dragged by its grip like a terminal, so GitHub can sit above or below another panel in the same tab. It belongs to that tab.
+
 Props: `repo` (`"owner/name"`) pins the pane to one repository whatever the folder; `tab` (`"issues"` or `"prs"`) chooses the list it starts on; `open` (a number) starts on that issue or pull request.
 
 ## What it runs
@@ -61,6 +63,7 @@ It reads no files and writes nothing.
 - The repository is the one `gh` picks for the folder (for a fork, the one you chose with `gh repo set-default`).
 - Images in descriptions and comments are not drawn.
 - Built and used on Windows with Herdr 0.1.15. macOS and Linux are untested.
+- As a pane it belongs to the tab it was opened in; other tabs don't show it. Its pane header shows the mod's name in lowercase (`github`), not its title.
 
 ## License
 
