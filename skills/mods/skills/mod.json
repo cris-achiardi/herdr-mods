@@ -1,1 +1,24 @@
-{ "place": "none", "title": "Skills" }
+{
+  "place": "none",
+  "title": "Skills",
+  "palette": [
+    {
+      "title": "Open Skills as a pane below",
+      "command": "pane.split",
+      "args": {
+        "direction": "down",
+        "mod": "skills"
+      },
+      "words": "commands panel pane"
+    },
+    {
+      "title": "Open Skills as a pane to the right",
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "skills"
+      },
+      "words": "commands panel pane"
+    }
+  ]
+}

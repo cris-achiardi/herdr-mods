@@ -26,7 +26,7 @@ A card that fills its block: `background`, 1px `border`, radius 10, text 13px in
 ## How it behaves
 
 - Agent statuses (working, blocked, done, idle) are not shown. Only the refresh icon animates.
-- The folder is the focused pane's live folder (else the focused terminal's, else the active space's), as the shipped `changes` mod finds it. Focusing a terminal elsewhere rescans within 3 s.
+- The folder is the focused pane's live folder (else the focused terminal's, else the active space's), as the shipped `changes` mod finds it. When the focused pane is a mod pane (this panel opened as a pane, or another mod's), it has no folder: the first terminal pane of the same tab stands in for it. Focusing a terminal elsewhere rescans within 3 s.
 - It rescans when shown data is older than a minute, checked every 3 s, and on refresh. While its layout block is hidden, or is not the shown child of its stack, it runs nothing.
 - Project items are those of the folder and of each parent folder below the home folder, nearest first; a name found nearer hides the same name further up.
 - Families, within a section: every item scan marks with a family (the claude.ai skills); names sharing a namespace before `:` when there are two or more; names sharing the word before the first `-` when there are four or more (the bare word itself included: `seo` with `seo-audit`). Order is the scan's: skills by name, then commands, then claude.ai; a family sits where its first member would.
@@ -62,6 +62,8 @@ A card that fills its block: `background`, 1px `border`, radius 10, text 13px in
   ```
 
 - No layout change at all: `herdr-app do pane.split '{"direction":"right","mod":"skills"}'` opens it as a pane.
+- `mod.json` adds two command-palette entries, "Open Skills as a pane below" and "Open Skills as a pane to the right": `pane.split` with `{direction: "down" | "right", mod: "skills"}`, splitting the focused pane.
+- Optional, the tab bar button as a pane toggle (the person's `tabs-graph` copy does this): a click on the Skills button closes the `skills` mod pane of the shown tab if there is one (`panes()` row with `tab` the shown tab and `mod === "skills"`, however it was opened), else opens one with `pane.split`: `down` under another panel pane of the tab if one is there, else `right` of the focused pane. The button is lit while that pane exists. A right-click opens a popup (the tab bar mod itself, props `{ role: "panel-menu", panel: "skills" }`) with "Open as pane below" and "Open as pane to the right". The button no longer shows the side panel, and `enabled` drops `"skills"` so a space that remembered it doesn't reopen it there.
 
 ## Watch out
 

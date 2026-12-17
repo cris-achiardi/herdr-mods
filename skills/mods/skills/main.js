@@ -21,7 +21,10 @@ const BODY = 60000; // characters of a skill drawn
 function location() {
   if (props()?.cwd) return { cwd: props().cwd, on: null };
   const space = spaces().find((s) => s.active), f = focused();
-  const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
+  // A mod pane (a panel opened as a pane, this one or another) has no folder
+  // of its own: the first terminal of its tab stands in for it.
+  const own = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
+  const pane = own && !own.terminal ? panes().find((p) => p.tab === own.tab && p.terminal) ?? null : own;
   const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
   return { cwd: pane?.cwd || f?.cwd || space?.folder || null, on };
 }

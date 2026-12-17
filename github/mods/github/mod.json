@@ -1,1 +1,24 @@
-{ "place": "none" }
+{
+  "place": "none",
+  "title": "GitHub",
+  "palette": [
+    {
+      "title": "Open GitHub as a pane below",
+      "command": "pane.split",
+      "args": {
+        "direction": "down",
+        "mod": "github"
+      },
+      "words": "pull requests issues ci panel pane"
+    },
+    {
+      "title": "Open GitHub as a pane to the right",
+      "command": "pane.split",
+      "args": {
+        "direction": "right",
+        "mod": "github"
+      },
+      "words": "pull requests issues ci panel pane"
+    }
+  ]
+}

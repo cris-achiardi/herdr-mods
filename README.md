@@ -15,6 +15,15 @@ Mods for the [Herdr](https://herdr.dev) desktop app. Each mod lives in its own f
 | [Sidebar Plus](sidebar-plus/) | Our fork of [Better Sidebar](https://github.com/munza/herdr-mods/tree/main/better-sidebar) 3.10.0 by Tawsif Aqib (Apache-2.0): spaces with branches, worktrees and PR status, an agents list and a footer, wired to Space Menu. |
 | [Herdr orchestration](herdr-orchestration/) | Not a mod: a Claude Code skill, role templates and scripts for running Claude workers and a Codex reviewer in split panes, with a tested list of hc/Codex/Windows frictions. |
 
+## Panels as panes
+
+GitHub, Skills and Scripts work as a side panel or as a pane beside your terminals (`pane.split` with the mod, or the command palette's "Open … as a pane"). A pane splits, zooms, closes and is dragged by its grip like a terminal, and belongs to its tab. Each panel's `RECIPE.md` describes an optional tab bar in which every panel button, Herdr's Files, Changes and Git included, opens and closes its pane in the shown tab instead of the side panel.
+
+Known quirks:
+
+- Panels follow the last focused terminal. Clicking inside a panel's own pane focuses the pane, which has no folder. Our panels then read the first terminal of the same tab. Herdr's Files, Changes and Git (used unchanged) fall back to the space's folder instead: with a terminal in a subfolder or a worktree, clicking into their pane switches them to the space's folder.
+- A mod pane's header shows the mod's name in lowercase (`files`, `git-graph`, `github`), not its title.
+
 ## Install
 
 Ask your Herdr agent, with the folder of the mod you want:
