@@ -11,13 +11,14 @@ Mods for the [Herdr](https://herdr.dev) desktop app. Each mod lives in its own f
 | [Servers](servers/) | A sidebar section listing the local servers running on your computer under their space, each with a stop button and an open-in-browser button. |
 | [Scripts](scripts/) | A side panel listing the project's `package.json` scripts; a click runs one in a new terminal pane. |
 | [Workspaces](workspaces/) | A "Workspace" link in the tab bar that opens a menu of your layouts; each layout is its own set of mods, so picking one switches them. Includes a clean copy of Herdr's default with the link, listed in place of the original. |
+| [Tab Bar](tabs-graph/) | Herdr's tab bar with panel buttons (Files, Changes, Git, GitHub, Skills, Scripts) that open and close each panel as a pane in the shown tab, and a Workspace link. A modified copy of Herdr's `tabs` (Apache-2.0). |
 | [Mod Switches](mod-switches/) | Ctrl+Shift+M opens a dialog with an on/off switch for every mod on screen (sidebar sections, panels, bars); off hides it without uninstalling, per layout. |
 | [Sidebar Plus](sidebar-plus/) | Our fork of [Better Sidebar](https://github.com/munza/herdr-mods/tree/main/better-sidebar) 3.10.0 by Tawsif Aqib (Apache-2.0): spaces with branches, worktrees and PR status, an agents list and a footer, wired to Space Menu. |
 | [Herdr orchestration](herdr-orchestration/) | Not a mod: a Claude Code skill, role templates and scripts for running Claude workers and a Codex reviewer in split panes, with a tested list of hc/Codex/Windows frictions. |
 
 ## Panels as panes
 
-GitHub, Skills and Scripts work as a side panel or as a pane beside your terminals (`pane.split` with the mod, or the command palette's "Open … as a pane"). A pane splits, zooms, closes and is dragged by its grip like a terminal, and belongs to its tab. Each panel's `RECIPE.md` describes an optional tab bar in which every panel button, Herdr's Files, Changes and Git included, opens and closes its pane in the shown tab instead of the side panel.
+GitHub, Skills and Scripts work as a side panel or as a pane beside your terminals (`pane.split` with the mod, or the command palette's "Open … as a pane"). A pane splits, zooms, closes and is dragged by its grip like a terminal, and belongs to its tab. The [Tab Bar](tabs-graph/) mod is a tab bar in which every panel button, Herdr's Files, Changes and Git included, opens and closes its pane in the shown tab instead of the side panel.
 
 Known quirks:
 
@@ -47,7 +48,7 @@ These mods are maintained by Cristian Morales, but suggestions and improvements 
 
 ## License
 
-MIT, see [LICENSE](LICENSE), except [sidebar-plus/](sidebar-plus/), which is Apache-2.0 (its own LICENSE and NOTICE).
+MIT, see [LICENSE](LICENSE), except [sidebar-plus/](sidebar-plus/) and [tabs-graph/](tabs-graph/), which are Apache-2.0 (each with its own LICENSE and NOTICE).
 
 Copyright (c) 2026 cris-achiardi
 
