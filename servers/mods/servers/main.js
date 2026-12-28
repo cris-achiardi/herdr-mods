@@ -105,6 +105,7 @@ export default class Servers extends View {
     this.error = null;
     this.cache = new Map();
     this.stopping = new Set();
+    this.restarts = 0; // under way: no reload until the new process is known, or its link would end
     this.pending = new Set();    // ports whose tunnel is starting
     this.fresh = new Set();      // ports whose address is copied when it arrives
     this.urls = new Map();       // tunnel terminal -> public address
@@ -118,7 +119,7 @@ export default class Servers extends View {
     this.grip = SliderState.new({ min: 0, max: REACH });
     this.grip.on("change", (v) => this.pull(v));
     this.grip.on("release", (_v, cx) => this.drop(cx));
-    cx.timer.every(EVERY, (cx) => { if (!this.loading && ((block()?.shown ?? true) || this.listened() || this.shares().size)) this.poll(cx); });
+    cx.timer.every(EVERY, (cx) => { if (!this.loading && !this.restarts && ((block()?.shown ?? true) || this.listened() || this.shares().size)) this.poll(cx); });
     this.asked = shared("servers.request")?.id ?? null; // one already there was meant for an earlier run
     cx.timer.every(ASK, (cx) => this.requests(cx));
     this.poll(cx);
@@ -185,9 +186,8 @@ export default class Servers extends View {
     cx.spawn(async (cx) => {
       try {
         const open = await listeners(exec, window().platform);
-        const waiting = await this.guard(open); // before the scan, which is slow and can fail
+        await this.guard(open); // before the scan, which is slow and can fail
         const found = await scan(exec, window().platform, this.cache, open);
-        await this.handOver(waiting);
         this.servers = found.filter((s) => !this.isAgent(s));
         const pids = new Set(this.servers.map((s) => s.pid));
         for (const pid of this.stopping) if (!pids.has(pid)) this.stopping.delete(pid);
@@ -215,10 +215,10 @@ export default class Servers extends View {
   // public link must never show a server nobody chose to share. `open` is what
   // listens now, whether listed here or not. By pid first, which is at hand; then
   // by when each process started, asked anew every time, as a pid is given out
-  // again. Returns the tunnels waiting for a restarted server that is there now.
+  // again. A tunnel waiting for a restarted server is tied to it once it is there.
   async guard(open) {
-    const same = [], waiting = [];
-    if (checking()) return waiting;
+    const check = [];
+    if (checking()) return;
     for (const [port, address] of this.shares()) {
       const r = await hc(["get", address, "--json"]);
       const t = r.code === 0 ? JSON.parse(r.stdout) : null;
@@ -226,35 +226,26 @@ export default class Servers extends View {
       if (t?.argv && !t.argv.some((a) => /cloudflared/i.test(a))) continue;
       const share = { port, address, made: t?.labels?.[MARK] ?? null, owners: open.filter((l) => l.port === port).map((l) => l.pid) };
       const move = this.moving(share);
-      if (matches(share.made, share.owners)) same.push(share);
-      else if (move && !share.owners.length) continue;
-      else if (move?.pid) waiting.push(share);
+      if (move && !share.owners.length) continue;
+      if (matches(share.made, share.owners) || this.isNew(share, move)) check.push(share);
       else await this.end(share);
     }
-    if (!same.length) return waiting;
-    const starts = await started(exec, window().platform, same.flatMap((x) => x.owners));
-    for (const share of same) {
+    if (!check.length) return;
+    const starts = await started(exec, window().platform, check.flatMap((x) => x.owners));
+    for (const share of check) {
       if (matches(share.made, share.owners, starts)) continue;
-      const move = this.moving(share);
-      if (move && !share.owners.some((pid) => starts.has(pid))) continue; // just ended, by the restart
-      if (move?.pid) waiting.push(share);
+      const move = this.moving(share), [pid] = share.owners;
+      if (move && !share.owners.some((p) => starts.has(p))) continue; // just ended, by the restart
+      const text = this.isNew(share, move) && starts.get(pid) === move.start ? mark(pid, share.owners, starts) : null;
+      if (text && (await hc(["label", share.address, `${MARK}=${text}`])).code === 0) this.move([share.port], null);
       else await this.end(share);
     }
-    return waiting;
   }
 
-  // Ties each waiting tunnel to the server the restart started, or ends it when
-  // the port went to something else. After a scan: whose child a process is
-  // comes with the process table.
-  async handOver(waiting) {
-    for (const share of waiting) {
-      const { port, address, owners } = share, move = this.moving(share);
-      const starts = await started(exec, window().platform, [...owners, move?.pid ?? 0]);
-      const ours = (pid) => pid === move.pid || (this.cache.get(pid)?.ancestors ?? []).includes(move.pid);
-      const text = move && starts.get(move.pid) === move.start && owners.every(ours) ? mark(owners[0], owners, starts) : null;
-      if (text && (await hc(["label", address, `${MARK}=${text}`])).code === 0) this.move([port], null);
-      else await this.end(share);
-    }
+  // Whether the port is served by the very process the restart started, alone. A
+  // child of it isn't taken for it: in doubt, the link ends.
+  isNew({ owners }, move) {
+    return Boolean(move?.pid) && owners.length === 1 && owners[0] === move.pid;
   }
 
   async end({ port, address, made, owners }) {
@@ -367,6 +358,7 @@ export default class Servers extends View {
   restart(s, cx) {
     if (this.stopping.has(s.pid)) return;
     this.stopping.add(s.pid);
+    this.restarts++;
     const ports = this.servers.filter((x) => x.pid === s.pid).map((x) => x.port);
     this.move(ports, { pid: null, until: Date.now() + MOVE }); // its tunnels, if any, stay for the new one
     this.publish(true);
@@ -386,6 +378,7 @@ export default class Servers extends View {
         this.move(ports, null);
         notify({ title: `Couldn't restart ${s.name} :${s.port}`, body: String(e?.message ?? e).slice(0, 160), level: "error" });
       }
+      this.restarts--;
       this.poll(cx);
     });
   }

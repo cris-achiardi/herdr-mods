@@ -61,7 +61,7 @@ The mod itself makes no network requests and writes no files.
   - with Herdr open: until the next reload, about 5 seconds, a few more if the computer is busy;
   - **with Herdr closed, or a layout without this mod: for as long as that lasts.** Nothing checks then. The first reload after Herdr opens ends the link. Stop sharing before you close Herdr;
   - while the listening ports, or a process's start time, can't be read (the section shows "Couldn't list the servers"): until they can.
-- A tool that replaces the server's process when files change (nodemon, `node --watch`) ends the link at the first change. Hot reload inside one process (Vite, Astro) doesn't. After Restart, a server that takes over a minute to listen loses its link.
+- A tool that replaces the server's process when files change (nodemon, `node --watch`) ends the link at the first change. Hot reload inside one process (Vite, Astro) doesn't. After Restart, a server that takes over a minute to listen loses its link, and so does one that listens from a child process (a cluster, or Python from a virtual environment on Windows): only the process Restart started is accepted.
 - A link made by an earlier version of this mod doesn't say which server it was for, and is ended on the first reload after updating.
 - Quick tunnels are Cloudflare's testing service: no uptime promise, a cap on simultaneous requests, and no Server-Sent Events. The visitor's hot reload through the link is untested.
 - The tunnel tells the server the request is for `localhost`, so servers that refuse unknown hosts (Vite, Astro) answer. A server that builds absolute links from the host name will hand visitors `localhost` links.
