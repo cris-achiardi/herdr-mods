@@ -234,6 +234,17 @@ test("kept by Restart when a reload falls between the new server's start and the
   await app.reload();
   assert.ok(pc.tunnel(3000));
 });
+test("kept by Restart when another server is stopped meanwhile", async () => {
+  const pc = computer(); pc.start(A, [3000]); pc.start(B, [4000]);
+  const app = await herdr(pc);
+  await app.share(3000);
+  const other = app.on(4000);
+  pc.onRun = () => { queueMicrotask(() => app.mod.stop(other, app.cx)); return { ports: [3000] }; };
+  app.mod.restart(app.on(3000), app.cx); await app.settle();
+  await app.reload();
+  assert.ok(pc.tunnel(3000));
+  assert.deepEqual([app.on(4000), app.mod.stopping.size], [undefined, 0], "and the stopped one is off the list");
+});
 test("kept by Restart when the server is slow to listen", async () => {
   const { pc, app } = await shared();
   app.mod.restart(app.on(3000), app.cx); await app.settle();
