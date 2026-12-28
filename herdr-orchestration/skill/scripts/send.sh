@@ -20,11 +20,12 @@ squash() { LC_ALL=C sed 's/\xc2\xa0//g' | tr -d '[:space:]'; }
 holds_text() {
   local screen box below sent
   screen=$(cat); sent=$(printf '%s' "$text" | squash)
-  box=$(printf '%s\n' "$screen" | awk '/^[[:space:]]*(›|❯)/ { b=""; on=1; sub(/^[[:space:]]*(›|❯)/, "") } on && /^[[:space:]]*(─|$)/ { on=0 } on { b = b $0 } END { print b }' | squash)
+  box=$(printf '%s\n' "$screen" | awk '/^[[:space:]]*(›|❯)/ { b=""; on=1; sub(/^[[:space:]]*(›|❯)/, "") } on && /^[[:space:]]*(─|$)/ { on=0 } on { sub(/[[:space:]](↑|↓)[[:space:]]*$/, ""); b = b $0 } END { print b }' | squash)
   below=$(printf '%s\n' "$screen" | awk '/^[[:space:]]*(›|❯)/ { b=""; on=1; next } on == 1 && /^[[:space:]]*(─|$)/ { on=2 } on == 2 { b = b $0 } END { print b }' | squash)
   if printf '%s' "$below" | grep -qiE 'y/n|pressenter|enterto(confirm|select|continue)|esctocancel|doyou(want|trust)|[0-9]\.(yes|no)'; then return 1; fi
-  # From an agent, hc types the text inside <hc from="t7 name" ...>text</hc>.
-  case "$box" in '<hcfrom='*'>'*) box=${box#*>} ;; esac
+  # From an agent, hc types the text inside <hc from="t7 name" ...>text</hc>. A long one scrolls
+  # the box (Codex draws an arrow at the edge, dropped above) and can cut that tag anywhere.
+  case "$box" in '<hcfrom='*'>'*) box=${box#*>} ;; *'">'*) [[ "$sent" == *"${box%'</hc>'}"* ]] || box=${box#*'">'} ;; esac
   box=${box%'</hc>'}
   [ -n "$box" ] || return 1
   [ "$box" = "$sent" ] && return 0
