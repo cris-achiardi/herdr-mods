@@ -53,6 +53,8 @@ The panel itself has no network access and writes no files.
 
 ## Limits
 
+- A script runs, and is copied, only when its name is letters, digits, `_`, `:`, `.`, `/` and `-` (not starting with `:`, `.`, `/` or `-`). Any other name is listed in grey, without its buttons: a shell could read part of it as another command. This also leaves out harmless names with spaces.
+- The right-click menu leaves out a shell that can't be taken to the script's folder safely: cmd when the folder's name has `%` or `!`, any shell when it has a line break, and shells other than PowerShell, cmd, sh, bash, zsh, dash and ksh when it has anything but ordinary characters. A new terminal always works.
 - `package.json` scripts only. Makefiles, justfiles, Taskfiles, Cargo, Python and Deno tasks are not listed.
 - Projects on other machines are not read.
 - A script always runs in its own package's folder, with `run`: workspace filters (`pnpm --filter`) and extra arguments are yours to type.
