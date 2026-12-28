@@ -10,12 +10,15 @@
 // Right-clicking a script opens the row menu (this mod as a popup, props
 // { role: "menu", ... }): run it in a new terminal, or in a shell that is
 // already open in this space and has nothing running. Agents' terminals are
-// never offered. The menu only hands the choice back through shared(
-// "scripts.request"): a popup's tasks end when it closes.
+// never offered. Script and folder names are the project's: one that a shell
+// would not read as plain text is never typed or copied (shell.js). The menu
+// only hands the choice back through shared("scripts.request"): a popup's
+// tasks end when it closes.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { spaces, panes, focused, exec, hc, theme, layout, settings, props, appHome, run, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { spaces, panes, terminals, focused, exec, hc, theme, layout, settings, props, appHome, run, shared, setShared, openOverlay, closeOverlay } from "herdr";
+import { plain, cd } from "./shell.js";
 
 const MOD = "scripts";
 const ICON = (name) => `mods/${MOD}/${name}.svg`;
@@ -28,12 +31,13 @@ const same = (a, b) => Boolean(a && b) && a.replace(/[/\\]+$/, "").replace(/\\/g
 const base = (p) => (p ?? "").replace(/[/\\]+$/, "").split(/[/\\]/).pop() || p || "";
 
 // The shells of the shown space that sit at a prompt: their program is the
-// shell itself, so nothing runs in them, and no agent does.
+// shell itself, so nothing runs in them, and no agent does. `shell` is the
+// process name (powershell.exe, zsh): `program.key` is "shell" for all of them.
 function idleShells() {
   const tabs = spaces().find((s) => s.active)?.tabs ?? [];
   return panes().filter((p) => p.terminal && p.program?.shell && !p.program?.agent && !p.status && !p.terminal.includes("/") && tabs.some((t) => t.id === p.tab))
     .slice(0, OFFERED)
-    .map((p) => ({ pane: p.pane, terminal: p.terminal, cwd: p.cwd, shell: p.program.key, label: `${tabs.find((t) => t.id === p.tab)?.name ?? "tab"} · ${base(p.cwd)}` }));
+    .map((p) => ({ pane: p.pane, terminal: p.terminal, cwd: p.cwd, shell: terminals().find((t) => t.address === p.terminal)?.foreground?.name ?? p.program.name, label: `${tabs.find((t) => t.id === p.tab)?.name ?? "tab"} · ${base(p.cwd)}` }));
 }
 
 // Where the focused terminal is, as the shipped Changes panel reads it.
@@ -60,10 +64,14 @@ function shown(node = layout(), path = []) {
   return path.length ? null : true;
 }
 
+// How a shell is taken to a script's folder: "" when it is there, null when it can't be.
+const goTo = (into, dir) => (same(into.cwd, dir) ? "" : cd(into.shell, dir));
+
 // A package's rows: install (the root only), the common scripts, the rest by name.
+// `line` is null for a name that isn't plain text to a shell: it is listed, not run.
 function rowsOf(pkg, manager) {
   const rank = (s) => (FIRST.includes(s.name) ? FIRST.indexOf(s.name) : FIRST.length);
-  const scripts = pkg.scripts.map((s) => ({ ...s, line: `${manager} run ${s.name}` })).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const scripts = pkg.scripts.map((s) => ({ ...s, line: plain(s.name) ? `${manager} run ${s.name}` : null })).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const install = pkg.rel === "" && !pkg.scripts.some((s) => s.name === "install") ? [{ name: "install", cmd: "Install the project's dependencies", line: `${manager} install`, own: true }] : [];
   return [...install, ...scripts].map((s) => ({ ...s, dir: pkg.dir, rel: pkg.rel, id: `${pkg.rel}:${s.name}` }));
 }
@@ -116,13 +124,14 @@ export default class Scripts extends View {
   // With `into` (a row of idleShells()), the command is typed into that shell
   // instead, after a cd when it is in another folder, and its pane is focused.
   start(s, cx, into) {
-    if (this.starting) return;
+    if (this.starting || !s.line) return;
     this.starting = s.id; this.failed = null;
     cx.spawn(async (cx) => {
       try {
         if (into) {
-          const cd = same(into.cwd, s.dir) ? "" : into.shell === "cmd" ? `cd /d "${s.dir}" && ` : `cd "${s.dir}"; `;
-          const sent = await hc(["send", into.terminal, cd + s.line]);
+          const go = goTo(into, s.dir);
+          if (go === null) throw new Error("the folder's name has characters that shell would act on");
+          const sent = await hc(["send", into.terminal, go + s.line]);
           if (sent.code !== 0) throw new Error((sent.stderr || sent.stdout).trim().split("\n")[0]);
           run("pane.focus", { pane: into.pane });
           this.started = s.id;
@@ -148,6 +157,7 @@ export default class Scripts extends View {
   }
 
   copy(s, cx) {
+    if (!s.line) return;
     cx.write_to_clipboard(s.line);
     this.copied = s.id;
     cx.notify();
@@ -166,14 +176,26 @@ export default class Scripts extends View {
       .child(spin ? svg(ICON(name)).size(13).spin(900) : svg(ICON(name)).size(13));
   }
 
+  // A script whose name can't be typed safely: shown, with no way to run or copy it.
+  offRow(s, inner, tag, t) {
+    return h_flex().id(`sc-${s.id}`).flex_none().pl(inner ? 26 : 8).pr(4).py(6).gap(9).items_start().rounded(7)
+      .child(svg(ICON("play")).size(14).mt(2).flex_none().text_color(t.dim))
+      .child(v_flex().flex_1().min_w(0).gap(1)
+        .child(h_flex().gap(7).items_center()
+          .child(div().min_w(0).truncate().text_color(t.dim).child(s.name.replace(/\s+/g, " ")))
+          .when(Boolean(tag), (e) => e.child(div().flex_none().max_w(140).truncate().text_size(10.5).text_color(t.dim).child(tag))))
+        .child(div().whitespace_normal().text_size(11).text_color(t.dim).child("Not run from here: its name has special characters")));
+  }
+
   row(s, inner, tag, t) {
+    if (!s.line) return this.offRow(s, inner, tag, t);
     const mono = settings().font_family ?? "JetBrains Mono";
     const busy = this.starting === s.id, done = this.started === s.id, failed = this.failed?.id === s.id;
     return h_flex().id(`sc-${s.id}`).flex_none().pl(inner ? 26 : 8).pr(4).py(6).gap(9).items_start().rounded(7).cursor_pointer()
       .hover((e) => e.bg(t.hover)).tooltip(`Run ${s.line}`).on_click((_e, cx) => this.start(s, cx))
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        const targets = idleShells();
+        const targets = idleShells().filter((x) => goTo(x, s.dir) !== null);
         openOverlay({ mod: MOD, kind: "popup", at: "pointer", width: 260, height: 10 + 31 * (1 + targets.length),
           props: { role: "menu", from: this.me, script: { id: s.id, name: s.name, line: s.line, dir: s.dir }, targets } });
       })
