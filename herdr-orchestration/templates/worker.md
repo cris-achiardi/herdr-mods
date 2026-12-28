@@ -38,7 +38,9 @@ Rules (they override convenience, not the task):
   `bash ~/.claude/skills/herdr-orchestration/scripts/send.sh <reviewer> "Ready for review at <sha>, PR #N"`.
   Codex reviewers often leave a sent message unsubmitted; send.sh detects that and presses Enter. If
   send.sh is missing, use `hc send` and, when it returns "started":false, read the reviewer's pane
-  (`hc read <reviewer> --lines 0`) and run `hc keys <reviewer> enter`. Never assume a hand-off
+  (`hc read <reviewer> --lines 0`) and run `hc keys <reviewer> enter` only if its status is idle or
+  done and your message is in the input box. If send.sh refuses, or the pane shows a permission or
+  trust dialog, press nothing and tell your parent. Never assume a hand-off
   arrived. After fixing, re-hand off the same way, with the new sha and one line per finding (fixed how / disputed why). Escalate to your parent instead of deciding:
   public API/schema/decision-record changes, a P1, a dispute after one exchange, round 3, or files
   outside your scope. Stop when the reviewer reports "no findings" to your parent.
