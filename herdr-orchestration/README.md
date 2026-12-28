@@ -20,7 +20,7 @@ This is not a UI mod: it adds no panel. It is the working method and the tooling
 - **Three role templates** (`templates/worker.md`, `templates/reviewer.md`, `templates/overseer.md`). These are herdr-core templates: the standing rules for each role, written once instead of retyped into every brief.
 - **Two scripts** (`skill/scripts/`):
   - `spawn.sh <role> <name> <cwd> <task>` starts an agent from a template, in a pane of the caller's tab, with the rules and the parent's address attached.
-  - `send.sh <terminal> <text>` sends a message and makes sure the turn actually started. Codex often leaves pasted text unsubmitted; the script presses Enter for it.
+  - `send.sh <terminal> <text>` sends a message and makes sure the turn actually started. Codex often leaves pasted text unsubmitted; the script presses Enter for it, but only when the text is in the input box of an idle agent, never on a dialog.
 
 ## Why the scripts exist
 

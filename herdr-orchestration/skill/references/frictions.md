@@ -4,7 +4,7 @@ Observed on Windows 11 with herdr-core `hc` (Nov 2026), Claude Code and Codex CL
 
 | # | Symptom | Cause | Workaround | Verified |
 | --- | --- | --- | --- | --- |
-| 1 | `hc send` to Codex returns `{"started":false,...}`; the text sits in Codex's input box | Codex holds pasted text instead of submitting it | `scripts/send.sh` reads the pane, then runs `hc keys <t> enter`. An extra Enter on an empty box does nothing. Upstream: herdr-core #8, #322 | yes, ~15 times |
+| 1 | `hc send` to Codex returns `{"started":false,...}`; the text sits in Codex's input box | Codex holds pasted text instead of submitting it | `scripts/send.sh` runs `hc keys <t> enter` once the status is idle or done and the pane shows the sent text in the input box. On anything else (blocked, no status, a dialog) it presses nothing and exits 1: read the pane. Upstream: herdr-core #8, #322 | yes, ~15 times |
 | 2 | `hc run ... --no-daemon codex` fails with `cannot start "--no-daemon"` | The flag belongs to codex, so it goes after the program name | `hc run ... codex --no-daemon "<task>"`. `spawn.sh` adds the flag if missing | yes |
 | 3 | `hc run <template> "<task>"` fails with `spawn_failed: cannot start "sh": sh: not found on PATH` | Templates spawn through `sh`, which the core cannot find on Windows | `scripts/spawn.sh` reads the template and launches the program directly. Upstream: herdr-core #245 | yes |
 | 4 | `hc templates` returns `[]` although `~/.config/herdr-core/templates/*.md` exist | On Windows the core reads `%APPDATA%\herdr-core\templates`; the help text still says `~/.config` | Put templates in `%APPDATA%\herdr-core\templates`. Upstream: herdr-core #308 | yes |
