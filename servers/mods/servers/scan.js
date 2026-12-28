@@ -1,9 +1,10 @@
 // Finds the local servers: processes listening on a TCP port that were started
 // from a Herdr terminal, or that are a dev runtime (node, bun, python, ...).
-// scan(exec, platform, cache) resolves with
+// scan(exec, platform, cache, open) resolves with
 //   [{ port, pid, proc, cmd, dir, tool, name, herdr, ancestors }]
 // sorted by port. `exec` is herdr's; `cache` is a Map the caller keeps between
 // scans, so the process table is only read when a new process starts listening.
+// `open` is what listeners() gave, when the caller has asked already.
 
 const RUNTIMES = /^(node|nodejs|bun|deno|python[\d.]*|pythonw|py|ruby|php|java|dotnet|hugo|uvicorn|gunicorn|puma|caddy)$/;
 const HIDDEN = /mcp/i; // MCP servers listen too; they are an agent's tools, not something to open
@@ -92,8 +93,8 @@ function tool(cmd, proc) {
   return script ? base(script).replace(/\.(js|mjs|cjs|ts|py|rb|php|jar)$/i, "") : proc;
 }
 
-export async function scan(exec, platform, cache) {
-  const open = await listeners(exec, platform);
+export async function scan(exec, platform, cache, open) {
+  open ??= await listeners(exec, platform);
   const pids = new Set(open.map((l) => l.pid));
   for (const pid of cache.keys()) if (!pids.has(pid)) cache.delete(pid);
 
