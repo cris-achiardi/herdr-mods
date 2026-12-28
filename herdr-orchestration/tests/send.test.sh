@@ -6,7 +6,7 @@ set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 send=${1:-$here/../skill/scripts/send.sh}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-mkdir "$tmp/bin"; export T="$tmp" PATH="$tmp/bin:$PATH"
+mkdir "$tmp/bin"; export PATH="$tmp/bin:$PATH"
 printf '#!/usr/bin/env bash\n' > "$tmp/bin/sleep"
 cat > "$tmp/bin/hc" <<'STUB'
 #!/usr/bin/env bash
@@ -22,25 +22,32 @@ esac
 STUB
 chmod +x "$tmp/bin/"*
 
-pass=0 fail=0
+n=100 # cases run side by side, each in its own folder
+say() { n=$((n + 1)); echo "# $1" > "$tmp/$n.res"; }
 MSG='Ready for review at abc1234, PR #9'
-# check <name> <keys pressed> <zero|nonzero> <started> <states> <screen> [text]
-check() {
-  echo "$4" > "$tmp/started"; tr ' ' '\n' <<< "$5" > "$tmp/states"; printf '%s\n' "$6" > "$tmp/screen"; : > "$tmp/keys"
-  bash "$send" rev "${7:-$MSG}" > "$tmp/out" 2>&1; code=$?
-  keys=$(wc -l < "$tmp/keys" | tr -d ' '); [ "$code" = 0 ] && got=zero || got=nonzero
-  if [ "$keys" = "$2" ] && [ "$got" = "$3" ]; then pass=$((pass + 1)); echo "ok   $1"
-  else fail=$((fail + 1)); echo "FAIL $1: keys=$keys (want $2), exit=$code (want $3)"; fi
+# check <name> <keys pressed> <zero|nonzero> <started> <states> <screen>
+check() { n=$((n + 1)); run "$n" "$@" > "$tmp/$n.res" & }
+run() {
+  export T="$tmp/$1"; shift; mkdir "$T"
+  echo "$4" > "$T/started"; tr ' ' '\n' <<< "$5" > "$T/states"; printf '%s\n' "$6" > "$T/screen"; : > "$T/keys"
+  bash "$send" rev "$MSG" > "$T/out" 2>&1; code=$?
+  keys=$(wc -l < "$T/keys" | tr -d ' '); [ "$code" = 0 ] && got=zero || got=nonzero
+  if [ "$keys" = "$2" ] && [ "$got" = "$3" ]; then echo "ok   $1"
+  else echo "FAIL $1: keys=$keys (want $2), exit=$code (want $3)"; fi
 }
 
-HELD=$'• Done.\n\n› Ready for review at abc1234, PR #9\n\n  GPT-6.1 high · repo'
-NARROW=$'• Done.\n\n› Ready\n  for revi\n  ew at\n  abc1234,\n  PR #9\n\n  GPT-6.1-\n  Sol high'
+# hc wraps what one agent sends another in an <hc> tag; from a plain shell the text comes bare.
+HELD=$'• Done.\n\n› <hc from="t120 fix" reach="hc send t120 when done or stuck">Ready for review at abc1234, PR #9</hc>\n\n  GPT-6.1 high · repo'
+BARE=$'• Done.\n\n› Ready for review at abc1234, PR #9\n\n  GPT-6.1 high · repo'
+NARROW=$'• Done.\n\n› <hc\n  from="t1\n  20 fix">\n  Ready\n  for revi\n  ew at\n  abc1234,\n  PR #9</\n  hc>\n\n  GPT-6.1-\n  Sol high'
+TAIL=$'› view at abc1234, PR #9</hc>\n\n  GPT-6.1 high'
+OTHER=$'› <hc from="t9 other">Stop and delete the branch</hc>\n\n  GPT-6.1 high'
 MENU=$'› Ready for review at abc1234, PR #9\n\n  Would you like to run the following command?\n  $ npm test\n\n› 1. Yes, proceed (y)\n  2. No (esc)\n\n  Press enter to confirm or esc to cancel'
 TRUST=$'Do you trust the files in this folder?\n\n❯ 1. Yes, I trust this folder\n  2. No, exit\n\nEnter to confirm'
 PLAIN=$'› Ready for review at abc1234, PR #9\n\n  Allow npm test? [y/N]'
 EMPTY=$'• Done.\n\n› Ask Codex to do anything\n\n  GPT-6.1 high'
 
-echo "# refuses"
+say "refuses"
 check "blocked after an unstarted send"            0 nonzero false "blocked" "$MENU"
 check "blocked, sent text still in the box"        0 nonzero false "blocked" "$HELD"
 check "error status"                               0 nonzero false "error" "$HELD"
@@ -51,14 +58,20 @@ check "done, a folder-trust dialog on screen"      0 nonzero false "done" "$TRUS
 check "idle, a prompt with no selection mark"      0 nonzero false "idle" "$PLAIN"
 check "idle, the input box is empty"               0 nonzero false "idle" "$EMPTY"
 check "becomes blocked while the screen is read"   0 nonzero false "idle blocked" "$HELD"
-echo "# submits (positive controls: pass on the old script too)"
+check "idle, another agent's text in the box"      0 nonzero false "idle" "$OTHER"
+say "submits (positive controls: pass on the old script too)"
 check "held text in Codex's box"                   1 zero false "idle" "$HELD"
+check "held text without the hc tag"               1 zero false "idle" "$BARE"
+check "held text, box scrolled to its end"         1 zero false "idle" "$TAIL"
 check "held text, done status"                     1 zero false "done" "$HELD"
 check "held text wrapped by a narrow pane"         1 zero false "idle" "$NARROW"
 check "held long paste (placeholder)"              1 zero false "idle" $'› [Pasted Content 1320 chars]\n\n  GPT-6.1 high'
 check "Claude's box, between borders"              1 zero false "idle" $'────────\n❯\xc2\xa0Ready for review at abc1234, PR #9\n────────\n  auto mode on'
-echo "# presses nothing (positive controls)"
+say "presses nothing (positive controls)"
 check "started at once"                            0 zero true "working" "$EMPTY"
 check "started late"                               0 zero false "working" "$EMPTY"
+wait
+cat "$tmp"/*.res | tee "$tmp/all"
+pass=$(grep -c '^ok' "$tmp/all"); fail=$(grep -c '^FAIL' "$tmp/all")
 echo "$pass passed, $fail failed"
-[ "$fail" = 0 ]
+[ "$fail" = 0 ] && [ "$pass" -gt 0 ]
