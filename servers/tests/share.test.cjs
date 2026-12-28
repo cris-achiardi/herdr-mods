@@ -73,7 +73,8 @@ async function herdr(pc, { hidden = false } = {}) {
   const reload = async () => { timers.find((t) => t.ms === 5000).fn(cx); await settle(); };
   const on = (port) => mod.servers.find((s) => s.port === port);
   const share = async (port) => { mod.share(on(port), cx); await settle(); await reload(); };
-  return { mod, cx, settle, reload, on, share };
+  const tick = () => timers.find((t) => t.ms === 5000).fn(cx);
+  return { mod, cx, settle, reload, tick, on, share };
 }
 
 const A = "node C:\\work\\a\\node_modules\\vite\\bin\\vite.js", B = "node C:\\work\\b\\node_modules\\vite\\bin\\vite.js";
@@ -177,6 +178,28 @@ test("ended when another process takes the port during a restart from the mod", 
   assert.equal(pc.tunnel(3000), undefined);
 });
 
+test("ended when, after a restart, a stranger has the old server's pid and the new one has its parent's", async () => {
+  const pc = computer(), parent = pc.start("node C:\\work\\a\\run.js", []), pid = pc.start(A, [3000], { ppid: parent });
+  const app = await herdr(pc);
+  await app.share(3000);
+  pc.onRun = () => { // the pid lists of the last scan would make the stranger the new server's child
+    pc.end(parent);
+    pc.procs[pid] = { ppid: 1, born: ++pc.clock, name: "node.exe", cmd: B, ports: [3000] };
+    const last = pc.last; pc.last = parent - 1; queueMicrotask(() => { pc.last = last; });
+    return { ports: [] };
+  };
+  app.mod.restart(app.on(3000), app.cx); await app.settle();
+  await app.reload();
+  assert.equal(pc.tunnel(3000), undefined);
+});
+test("ended when a restarted server listens from a child process: in doubt, not shared", async () => {
+  const { pc, app } = await shared();
+  app.mod.restart(app.on(3000), app.cx); await app.settle();
+  pc.start(A, [3000], { ppid: Object.values(pc.terms).find((t) => !t.name).pid });
+  await app.reload();
+  assert.equal(pc.tunnel(3000), undefined);
+});
+
 // The link is kept for the same server. The first and last pass before the change too (positive controls).
 test("kept while the same server runs, also after Herdr restarts", async () => {
   const { pc, app } = await shared();
@@ -204,12 +227,19 @@ test("kept by Restart when the new process is given the old one's pid", async ()
   await app.reload(); await app.reload();
   assert.ok(pc.tunnel(3000));
 });
-test("kept by Restart when the server is slow to listen, or listens from a child process", async () => {
+test("kept by Restart when a reload falls between the new server's start and the mod knowing its pid", async () => {
+  const { pc, app } = await shared();
+  pc.onRun = () => { queueMicrotask(app.tick); return { ports: [3000] }; };
+  app.mod.restart(app.on(3000), app.cx); await app.settle();
+  await app.reload();
+  assert.ok(pc.tunnel(3000));
+});
+test("kept by Restart when the server is slow to listen", async () => {
   const { pc, app } = await shared();
   app.mod.restart(app.on(3000), app.cx); await app.settle();
   for (let i = 0; i < 4; i++) await app.reload(); // nothing listens yet
   assert.ok(pc.tunnel(3000), "waits for it");
-  pc.start(A, [3000], { ppid: Object.values(pc.terms).find((t) => !t.name).pid });
+  pc.procs[Object.values(pc.terms).find((t) => !t.name).pid].ports = [3000];
   await app.reload(); await app.reload();
   assert.ok(pc.tunnel(3000));
 });
