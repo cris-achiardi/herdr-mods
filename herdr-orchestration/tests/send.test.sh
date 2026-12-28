@@ -41,6 +41,9 @@ HELD=$'• Done.\n\n› <hc from="t120 fix" reach="hc send t120 when done or stu
 BARE=$'• Done.\n\n› Ready for review at abc1234, PR #9\n\n  GPT-6.1 high · repo'
 NARROW=$'• Done.\n\n› <hc\n  from="t1\n  20 fix">\n  Ready\n  for revi\n  ew at\n  abc1234,\n  PR #9</\n  hc>\n\n  GPT-6.1-\n  Sol high'
 TAIL=$'› view at abc1234, PR #9</hc>\n\n  GPT-6.1 high'
+# Seen in a live Codex pane: a long message, the box scrolled into the middle of the tag.
+CUT=$'  limit left.\n\n› fix-           ↑\n  herdr">Ready\n  for review at\n  abc1234, PR #9</hc>'
+CUTMENU=$'› 1. Run "a">b\n  2. No, and tell Codex what to do'
 OTHER=$'› <hc from="t9 other">Stop and delete the branch</hc>\n\n  GPT-6.1 high'
 MENU=$'› Ready for review at abc1234, PR #9\n\n  Would you like to run the following command?\n  $ npm test\n\n› 1. Yes, proceed (y)\n  2. No (esc)\n\n  Press enter to confirm or esc to cancel'
 TRUST=$'Do you trust the files in this folder?\n\n❯ 1. Yes, I trust this folder\n  2. No, exit\n\nEnter to confirm'
@@ -59,10 +62,12 @@ check "idle, a prompt with no selection mark"      0 nonzero false "idle" "$PLAI
 check "idle, the input box is empty"               0 nonzero false "idle" "$EMPTY"
 check "becomes blocked while the screen is read"   0 nonzero false "idle blocked" "$HELD"
 check "idle, another agent's text in the box"      0 nonzero false "idle" "$OTHER"
+check "idle, a menu with a tag-like quote in it"   0 nonzero false "idle" "$CUTMENU"
 say "submits (positive controls: pass on the old script too)"
 check "held text in Codex's box"                   1 zero false "idle" "$HELD"
 check "held text without the hc tag"               1 zero false "idle" "$BARE"
 check "held text, box scrolled to its end"         1 zero false "idle" "$TAIL"
+check "held text, box scrolled into the hc tag"    1 zero false "idle" "$CUT"
 check "held text, done status"                     1 zero false "done" "$HELD"
 check "held text wrapped by a narrow pane"         1 zero false "idle" "$NARROW"
 check "held long paste (placeholder)"              1 zero false "idle" $'› [Pasted Content 1320 chars]\n\n  GPT-6.1 high'
