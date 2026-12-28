@@ -18,14 +18,22 @@ squash() { LC_ALL=C sed 's/\xc2\xa0//g' | tr -d '[:space:]'; }
 # the agent's placeholder for a long paste. A dialog marks its selected option the same way, so its
 # options land here and don't match; one without a mark is caught by the words below the box.
 holds_text() {
-  local screen box below sent
+  local screen box below sent name tag
   screen=$(cat); sent=$(printf '%s' "$text" | squash)
   box=$(printf '%s\n' "$screen" | awk '/^[[:space:]]*(›|❯)/ { b=""; on=1; sub(/^[[:space:]]*(›|❯)/, "") } on && /^[[:space:]]*(─|$)/ { on=0 } on { sub(/[[:space:]](↑|↓)[[:space:]]*$/, ""); b = b $0 } END { print b }' | squash)
   below=$(printf '%s\n' "$screen" | awk '/^[[:space:]]*(›|❯)/ { b=""; on=1; next } on == 1 && /^[[:space:]]*(─|$)/ { on=2 } on == 2 { b = b $0 } END { print b }' | squash)
   if printf '%s' "$below" | grep -qiE 'y/n|pressenter|enterto(confirm|select|continue)|esctocancel|doyou(want|trust)|[0-9]\.(yes|no)'; then return 1; fi
   # From an agent, hc types the text inside <hc from="t7 name" ...>text</hc>. A long one scrolls
-  # the box (Codex draws an arrow at the edge, dropped above) and can cut that tag anywhere.
-  case "$box" in '<hcfrom='*'>'*) box=${box#*>} ;; *'">'*) [[ "$sent" == *"${box%'</hc>'}"* ]] || box=${box#*'">'} ;; esac
+  # the box (Codex draws an arrow at the edge, dropped above) and can cut that tag: what is left of
+  # it is dropped only when it is the end of this sender's own tag, which no menu option is.
+  case "$box" in
+    '<hcfrom='*'>'*) box=${box#*>} ;;
+    *'>'*)
+      name=$(hc ls --json | grep -o "{\"address\":\"${HC_TERMINAL_ID:-none}\"[^}]*}" | grep -o '"name":"[^"]*"' | cut -d'"' -f4 || true)
+      for tag in "<hcfrom=\"${HC_TERMINAL_ID:-none}$name\">" "<hcfrom=\"${HC_TERMINAL_ID:-none}$name\"reach=\"hcsend${HC_TERMINAL_ID:-none}whendoneorstuck\">"; do
+        [[ "$tag" == *"${box%%>*}>" ]] && { box=${box#*>}; break; }
+      done ;;
+  esac
   box=${box%'</hc>'}
   [ -n "$box" ] || return 1
   [ "$box" = "$sent" ] && return 0
