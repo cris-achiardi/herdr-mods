@@ -1,9 +1,10 @@
 // Finds the local servers: processes listening on a TCP port that were started
 // from a Herdr terminal, or that are a dev runtime (node, bun, python, ...).
-// scan(exec, platform, cache) resolves with
+// scan(exec, platform, cache, open) resolves with
 //   [{ port, pid, proc, cmd, dir, tool, name, herdr, ancestors }]
 // sorted by port. `exec` is herdr's; `cache` is a Map the caller keeps between
 // scans, so the process table is only read when a new process starts listening.
+// `open` is what listeners() gave, when the caller has asked already.
 
 const RUNTIMES = /^(node|nodejs|bun|deno|python[\d.]*|pythonw|py|ruby|php|java|dotnet|hugo|uvicorn|gunicorn|puma|caddy)$/;
 const HIDDEN = /mcp/i; // MCP servers listen too; they are an agent's tools, not something to open
@@ -45,6 +46,40 @@ export async function listeners(exec, platform) {
     if (port && pid) add(Number(pid[1]), Number(port[1]));
   }
   return [...found.values()];
+}
+
+// Map pid -> when that process started, as a word without spaces, for those of
+// `pids` that run. Never cached: it is what tells a process from a later one
+// with its pid. Rejects when the system can't be asked.
+export async function started(exec, platform, pids) {
+  const ids = [...new Set(pids)].filter((pid) => pid > 0), found = new Map();
+  if (!ids.length) return found;
+  if (platform === "windows") {
+    // Get-Process is about as quick as PowerShell itself; it hides the time of an
+    // elevated process, which the slower CIM gives.
+    const script = `foreach ($i in ${ids.join(",")}) { $p = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($p) { $t = $p.StartTime; if (!$t) { $t = (Get-CimInstance Win32_Process -Filter "ProcessId=$i").CreationDate }; if ($t) { "$i $($t.ToFileTimeUtc())" } } }; exit 0`;
+    for (const line of (await out(exec, "powershell", ["-NoProfile", "-NonInteractive", "-Command", script])).split("\n")) {
+      const m = line.match(/^(\d+) (\d+)\s*$/);
+      if (m) found.set(Number(m[1]), m[2]);
+    }
+    return found;
+  }
+  // Neither command says whether it failed or the process is gone: read as gone.
+  if (platform === "linux") {
+    // Field 22, in ticks since boot; the 2nd, the name, can hold spaces and ")".
+    const r = await exec("cat", ids.map((pid) => `/proc/${pid}/stat`), { timeout: 15000 });
+    for (const line of r.stdout.split("\n")) {
+      const at = line.slice(line.lastIndexOf(")") + 2).split(" ")[19];
+      if (at) found.set(Number(line.split(" ")[0]), at);
+    }
+    return found;
+  }
+  const r = await exec("env", ["TZ=UTC", "LC_ALL=C", "ps", "-o", "pid=,lstart=", "-p", ids.join(",")], { timeout: 15000 });
+  for (const line of r.stdout.split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(.+?)\s*$/);
+    if (m) found.set(Number(m[1]), m[2].replace(/[\s:]+/g, "-"));
+  }
+  return found;
 }
 
 // Map pid -> { ppid, name, cmd } of every process.
@@ -92,8 +127,8 @@ function tool(cmd, proc) {
   return script ? base(script).replace(/\.(js|mjs|cjs|ts|py|rb|php|jar)$/i, "") : proc;
 }
 
-export async function scan(exec, platform, cache) {
-  const open = await listeners(exec, platform);
+export async function scan(exec, platform, cache, open) {
+  open ??= await listeners(exec, platform);
   const pids = new Set(open.map((l) => l.pid));
   for (const pid of cache.keys()) if (!pids.has(pid)) cache.delete(pid);
 
