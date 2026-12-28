@@ -5,6 +5,7 @@ Workers and the reviewer know only what you send them. The template carries the 
 - the issue or PR, the branch name, the worktree path, and the base (`origin/main` at <sha>, or "stacked on #N");
 - the scope boundary: which files or packages it may touch, and what is explicitly out of scope;
 - the mode: **design only** (write a note, then stop) or **build**;
+- for an existing PR, whether it comes from a fork and, if the person approved running it, for which head SHA;
 - the port range for any server it starts;
 - what "done" means: PR opened with `Fixes #N` (one keyword per issue), gate green, report sent.
 
