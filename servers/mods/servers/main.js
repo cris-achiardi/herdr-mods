@@ -119,7 +119,7 @@ export default class Servers extends View {
     this.grip = SliderState.new({ min: 0, max: REACH });
     this.grip.on("change", (v) => this.pull(v));
     this.grip.on("release", (_v, cx) => this.drop(cx));
-    cx.timer.every(EVERY, (cx) => { if (!this.loading && !this.restarts && ((block()?.shown ?? true) || this.listened() || this.shares().size)) this.poll(cx); });
+    cx.timer.every(EVERY, (cx) => { if (!this.loading && ((block()?.shown ?? true) || this.listened() || this.shares().size)) this.poll(cx); });
     this.asked = shared("servers.request")?.id ?? null; // one already there was meant for an earlier run
     cx.timer.every(ASK, (cx) => this.requests(cx));
     this.poll(cx);
@@ -182,6 +182,7 @@ export default class Servers extends View {
   }
 
   poll(cx) {
+    if (this.restarts) return; // the last restart to end reloads
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
