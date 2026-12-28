@@ -20,8 +20,8 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Slider, SliderTrack, SliderIndicator, SliderThumb, SliderState } from "gpui-base";
 import { spaces, panes, terminals, agents, exec, hc, theme, layout, props, home, window, run, notify, shared, setShared, checking } from "herdr";
-import { scan, listeners, argv } from "./scan.js";
-import { MARK, mark, matches, pidOf } from "./mark.js";
+import { scan, listeners, started, argv } from "./scan.js";
+import { MARK, mark, matches } from "./mark.js";
 
 const MOD = "servers";
 const ICON = (name) => `mods/${MOD}/${name}.svg`;
@@ -108,7 +108,6 @@ export default class Servers extends View {
     this.pending = new Set();    // ports whose tunnel is starting
     this.fresh = new Set();      // ports whose address is copied when it arrives
     this.urls = new Map();       // tunnel terminal -> public address
-    this.marks = new Map();      // tunnel terminal -> the mark of the server it was made for
     this.ended = new Set();      // tunnel terminals ended here, which terminals() may still list
     try { this.folded = new Set(JSON.parse(localStorage.getItem("folded") ?? "[]")); } catch { this.folded = new Set(); }
     if (this.demo) { this.folded = new Set(props().folded ?? []); return; }
@@ -186,9 +185,9 @@ export default class Servers extends View {
     cx.spawn(async (cx) => {
       try {
         const open = await listeners(exec, window().platform);
-        await this.guard(open, false); // by pid, at once: reading the process table is slow and can fail
+        const waiting = await this.guard(open); // before the scan, which is slow and can fail
         const found = await scan(exec, window().platform, this.cache, open);
-        await this.guard(open, true);
+        await this.handOver(waiting);
         this.servers = found.filter((s) => !this.isAgent(s));
         const pids = new Set(this.servers.map((s) => s.pid));
         for (const pid of this.stopping) if (!pids.has(pid)) this.stopping.delete(pid);
@@ -214,41 +213,64 @@ export default class Servers extends View {
 
   // Ends every tunnel whose port isn't served by the process it was made for: a
   // public link must never show a server nobody chose to share. `open` is what
-  // listens now, whether listed here or not. First by pid alone, then, once the
-  // process table is read (`known`), by command line too. A server this mod is
-  // restarting hands its tunnel over to the process it started.
-  async guard(open, known) {
-    if (checking()) return;
+  // listens now, whether listed here or not. By pid first, which is at hand; then
+  // by when each process started, asked anew every time, as a pid is given out
+  // again. Returns the tunnels waiting for a restarted server that is there now.
+  async guard(open) {
+    const same = [], waiting = [];
+    if (checking()) return waiting;
     for (const [port, address] of this.shares()) {
-      if (!known) {
-        const r = await hc(["get", address, "--json"]);
-        const t = r.code === 0 ? JSON.parse(r.stdout) : null;
-        // Another program's terminal that happens to have the name.
-        if (t?.argv && !t.argv.some((a) => /cloudflared/i.test(a))) { this.marks.delete(address); continue; }
-        this.marks.set(address, t?.labels?.[MARK] ?? null);
-      }
-      if (!this.marks.has(address)) continue;
-      const made = this.marks.get(address), owners = open.filter((l) => l.port === port).map((l) => l.pid);
-      if (matches(made, owners, known ? this.cache.get(pidOf(made))?.cmd ?? null : undefined)) continue;
-      const move = shared(MOVES)?.[port], moving = move?.address === address && Date.now() < move.until;
-      if (moving && !owners.length) continue;
-      if (moving && move.pid) {
-        if (!known) continue; // whose child it is comes with the process table
-        const ours = (pid) => pid === move.pid || (this.cache.get(pid)?.ancestors ?? []).includes(move.pid);
-        const next = owners.find((pid) => this.cache.get(pid)?.cmd);
-        if (next && owners.every(ours)) {
-          const text = mark(next, owners, this.cache.get(next).cmd);
-          if ((await hc(["label", address, `${MARK}=${text}`])).code === 0) { this.marks.set(address, text); this.move([port], null); continue; }
-        }
-      }
-      if ((await hc(["kill", address])).code !== 0) continue; // tried again on the next reload
-      this.ended.add(address); this.marks.delete(address); this.pending.delete(port); this.fresh.delete(port);
-      if (owners.length) notify({ title: `Stopped sharing :${port}`, body: made ? "Another process is on that port now, so its public link was ended." : "The link didn't say which server it was made for. Share it again if you still need it.", level: "warning" });
+      const r = await hc(["get", address, "--json"]);
+      const t = r.code === 0 ? JSON.parse(r.stdout) : null;
+      // Another program's terminal that happens to have the name.
+      if (t?.argv && !t.argv.some((a) => /cloudflared/i.test(a))) continue;
+      const share = { port, address, made: t?.labels?.[MARK] ?? null, owners: open.filter((l) => l.port === port).map((l) => l.pid) };
+      const move = this.moving(share);
+      if (matches(share.made, share.owners)) same.push(share);
+      else if (move && !share.owners.length) continue;
+      else if (move?.pid) waiting.push(share);
+      else await this.end(share);
+    }
+    if (!same.length) return waiting;
+    const starts = await started(exec, window().platform, same.flatMap((x) => x.owners));
+    for (const share of same) {
+      if (matches(share.made, share.owners, starts)) continue;
+      const move = this.moving(share);
+      if (move && !share.owners.some((pid) => starts.has(pid))) continue; // just ended, by the restart
+      if (move?.pid) waiting.push(share);
+      else await this.end(share);
+    }
+    return waiting;
+  }
+
+  // Ties each waiting tunnel to the server the restart started, or ends it when
+  // the port went to something else. After a scan: whose child a process is
+  // comes with the process table.
+  async handOver(waiting) {
+    for (const share of waiting) {
+      const { port, address, owners } = share, move = this.moving(share);
+      const starts = await started(exec, window().platform, [...owners, move?.pid ?? 0]);
+      const ours = (pid) => pid === move.pid || (this.cache.get(pid)?.ancestors ?? []).includes(move.pid);
+      const text = move && starts.get(move.pid) === move.start && owners.every(ours) ? mark(owners[0], owners, starts) : null;
+      if (text && (await hc(["label", address, `${MARK}=${text}`])).code === 0) this.move([port], null);
+      else await this.end(share);
     }
   }
 
+  async end({ port, address, made, owners }) {
+    if ((await hc(["kill", address])).code !== 0) return; // tried again on the next reload
+    this.ended.add(address); this.pending.delete(port); this.fresh.delete(port);
+    if (owners.length) notify({ title: `Stopped sharing :${port}`, body: made ? "Another process is on that port now, so its public link was ended." : "The link didn't say which server it was made for. Share it again if you still need it.", level: "warning" });
+  }
+
+  // The restart a tunnel is waiting for, or null.
+  moving({ port, address }) {
+    const move = shared(MOVES)?.[port];
+    return move?.address === address && Date.now() < move.until ? move : null;
+  }
+
   // Notes that the tunnels of `ports` wait for a restarted server (`to`: { pid,
-  // until }), or no longer do (null). Shared, so every copy of this mod knows.
+  // start, until }), or no longer do (null). Shared, so every copy of this mod knows.
   move(ports, to) {
     const all = Object.fromEntries(Object.entries(shared(MOVES) ?? {}).filter(([port, m]) => m.until > Date.now() && !ports.includes(Number(port))));
     const shares = this.shares();
@@ -297,8 +319,10 @@ export default class Servers extends View {
         if (!this.tunnel) throw new Error("cloudflared isn't installed. Windows: winget install Cloudflare.cloudflared. macOS: brew install cloudflared.");
         const owners = (await listeners(exec, window().platform)).filter((l) => l.port === s.port).map((l) => l.pid);
         if (!owners.includes(s.pid)) throw new Error("that server is no longer on the port.");
+        const text = mark(s.pid, owners, await started(exec, window().platform, owners));
+        if (!text) throw new Error("couldn't tell which process it is.");
         // The Host header is rewritten because Vite-based servers refuse hosts they don't know.
-        const r = await hc(["run", "--json", "--bg", "--rm", "--no-parent", "--name", `share-${s.port}`, "--label", `${MARK}=${mark(s.pid, owners, s.cmd)}`, "--", this.tunnel, "tunnel", "--url", `http://localhost:${s.port}`, "--http-host-header", "localhost"]);
+        const r = await hc(["run", "--json", "--bg", "--rm", "--no-parent", "--name", `share-${s.port}`, "--label", `${MARK}=${text}`, "--", this.tunnel, "tunnel", "--url", `http://localhost:${s.port}`, "--http-host-header", "localhost"]);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n")[0]);
         this.fresh.add(s.port);
       } catch (e) {
@@ -353,8 +377,11 @@ export default class Servers extends View {
         for (let i = 0; i < 20 && (await listeners(exec, window().platform)).some((l) => l.port === s.port); i++);
         const r = await hc(["run", "--json", "--bg", "--rm", "--no-parent", "--cwd", s.dir, "--", ...argv(s.cmd)]);
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n")[0]);
-        const started = await hc(["get", JSON.parse(r.stdout).address, "--json"]);
-        this.move(ports, started.code === 0 ? { pid: JSON.parse(started.stdout).pid, until: Date.now() + MOVE } : null);
+        if (this.shares().size) {
+          const t = await hc(["get", JSON.parse(r.stdout).address, "--json"]), pid = t.code === 0 ? JSON.parse(t.stdout).pid : 0;
+          const start = (await started(exec, window().platform, [pid])).get(pid);
+          this.move(ports, start ? { pid, start, until: Date.now() + MOVE } : null);
+        }
       } catch (e) {
         this.move(ports, null);
         notify({ title: `Couldn't restart ${s.name} :${s.port}`, body: String(e?.message ?? e).slice(0, 160), level: "error" });

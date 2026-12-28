@@ -48,6 +48,40 @@ export async function listeners(exec, platform) {
   return [...found.values()];
 }
 
+// Map pid -> when that process started, as a word without spaces, for those of
+// `pids` that run. Never cached: it is what tells a process from a later one
+// with its pid. Rejects when the system can't be asked.
+export async function started(exec, platform, pids) {
+  const ids = [...new Set(pids)].filter((pid) => pid > 0), found = new Map();
+  if (!ids.length) return found;
+  if (platform === "windows") {
+    // Get-Process is about as quick as PowerShell itself; it hides the time of an
+    // elevated process, which the slower CIM gives.
+    const script = `foreach ($i in ${ids.join(",")}) { $p = Get-Process -Id $i -ErrorAction SilentlyContinue; if ($p) { $t = $p.StartTime; if (!$t) { $t = (Get-CimInstance Win32_Process -Filter "ProcessId=$i").CreationDate }; if ($t) { "$i $($t.ToFileTimeUtc())" } } }; exit 0`;
+    for (const line of (await out(exec, "powershell", ["-NoProfile", "-NonInteractive", "-Command", script])).split("\n")) {
+      const m = line.match(/^(\d+) (\d+)\s*$/);
+      if (m) found.set(Number(m[1]), m[2]);
+    }
+    return found;
+  }
+  // Neither command says whether it failed or the process is gone: read as gone.
+  if (platform === "linux") {
+    // Field 22, in ticks since boot; the 2nd, the name, can hold spaces and ")".
+    const r = await exec("cat", ids.map((pid) => `/proc/${pid}/stat`), { timeout: 15000 });
+    for (const line of r.stdout.split("\n")) {
+      const at = line.slice(line.lastIndexOf(")") + 2).split(" ")[19];
+      if (at) found.set(Number(line.split(" ")[0]), at);
+    }
+    return found;
+  }
+  const r = await exec("env", ["TZ=UTC", "LC_ALL=C", "ps", "-o", "pid=,lstart=", "-p", ids.join(",")], { timeout: 15000 });
+  for (const line of r.stdout.split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(.+?)\s*$/);
+    if (m) found.set(Number(m[1]), m[2].replace(/[\s:]+/g, "-"));
+  }
+  return found;
+}
+
 // Map pid -> { ppid, name, cmd } of every process.
 async function processes(exec, platform) {
   const table = new Map();

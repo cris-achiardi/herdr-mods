@@ -47,7 +47,7 @@ Every 5 seconds while the section is on screen, or while anything is shared:
 
 When you click Stop: `taskkill /PID <pid> /T /F` on Windows, `kill <pid>` elsewhere. When you click Restart: the same, then `hc run --bg --rm --no-parent --cwd <folder> -- <the server's command>`. When you click Open, the system browser.
 
-When you click Share: `cloudflared --version` to find the program, then `hc run --bg --rm --no-parent --name share-<port> --label servers.share=<pids>:<hash of its command> -- cloudflared tunnel --url http://localhost:<port> --http-host-header localhost`, and `hc read` on that terminal to get its address. On every reload `hc get` reads that label; stopping the share, or anything but the shared server being on the port, runs `hc kill` on the tunnel. After a Restart, `hc label` ties it to the new process. **While a server is shared, cloudflared keeps a connection to Cloudflare and the server is reachable from the internet.**
+When you click Share: `cloudflared --version` to find the program, then `hc run --bg --rm --no-parent --name share-<port> --label servers.share=<pid>@<start time> -- cloudflared tunnel --url http://localhost:<port> --http-host-header localhost`, and `hc read` on that terminal to get its address. On every reload `hc get` reads that label and the system is asked when that process started (`Get-Process` through PowerShell on Windows, about a quarter of a second; `/proc/<pid>/stat` on Linux; `ps` on macOS); stopping the share, or anything but the shared server being on the port, runs `hc kill` on the tunnel. After a Restart, `hc label` ties it to the new process. **While a server is shared, cloudflared keeps a connection to Cloudflare and the server is reachable from the internet.**
 
 The mod itself makes no network requests and writes no files.
 
@@ -60,7 +60,7 @@ The mod itself makes no network requests and writes no files.
 - **When a link can still show another server.** A tunnel leads to a port, and the check runs every 5 seconds. If the shared server ends and another program takes its port, the old link shows that program:
   - with Herdr open: until the next reload, about 5 seconds, a few more if the computer is busy;
   - **with Herdr closed, or a layout without this mod: for as long as that lasts.** Nothing checks then. The first reload after Herdr opens ends the link. Stop sharing before you close Herdr;
-  - while the listening ports can't be listed (the section shows "Couldn't list the servers"): until they can.
+  - while the listening ports, or a process's start time, can't be read (the section shows "Couldn't list the servers"): until they can.
 - A tool that replaces the server's process when files change (nodemon, `node --watch`) ends the link at the first change. Hot reload inside one process (Vite, Astro) doesn't. After Restart, a server that takes over a minute to listen loses its link.
 - A link made by an earlier version of this mod doesn't say which server it was for, and is ended on the first reload after updating.
 - Quick tunnels are Cloudflare's testing service: no uptime promise, a cap on simultaneous requests, and no Server-Sent Events. The visitor's hot reload through the link is untested.

@@ -1,27 +1,21 @@
 // Which server a tunnel was made for, kept as a label on the tunnel's own
-// terminal so that it outlives the app: "<pid>[,<pid>...]:<hash>". The pids are
-// what listened on the port then, the shared server first; the hash is of that
-// server's command line, against a pid the system has since given to another.
+// terminal so that it outlives the app: "<pid>@<start>[,<pid>@<start>...]", every
+// process that listened on the port then, the shared server first. The system
+// gives a pid out again once its process has ended; with the time it started
+// (see started() in scan.js) it names one process for good.
 // No imports: the tests run this file in Node.
 
 export const MARK = "servers.share";
 
-const hash = (text) => {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
-  return h.toString(16);
-};
-
-export const mark = (pid, owners, cmd) => `${[pid, ...owners.filter((p) => p !== pid)].join(",")}:${hash(cmd ?? "")}`;
-
-// Whether the processes now on the port (`owners`) are those of the mark: the
-// shared one still there, and none that wasn't. `cmd` is that pid's command
-// line; leave it out when it hasn't been read yet.
-export function matches(text, owners, cmd) {
-  const m = /^(\d+(?:,\d+)*):([0-9a-f]+)$/.exec(text ?? "");
-  if (!m) return false;
-  const pids = m[1].split(",").map(Number);
-  return owners.includes(pids[0]) && owners.every((p) => pids.includes(p)) && (cmd === undefined || hash(cmd ?? "") === m[2]);
+// `starts` is a Map pid -> start time. Null when one of them isn't known.
+export function mark(pid, owners, starts) {
+  const all = [pid, ...owners.filter((p) => p !== pid)];
+  return all.every((p) => starts.has(p)) ? all.map((p) => `${p}@${starts.get(p)}`).join(",") : null;
 }
 
-export const pidOf = (text) => Number(/^\d+/.exec(text ?? "")?.[0] ?? 0);
+// Whether the processes now on the port (`owners`) are those of the mark: the
+// shared one still there, and none that wasn't. By pid only without `starts`.
+export function matches(text, owners, starts) {
+  const made = new Map((text ?? "").split(",").map((x) => x.split("@")).filter((x) => x.length === 2).map(([p, start]) => [Number(p), start]));
+  return made.size > 0 && owners.includes([...made.keys()][0]) && owners.every((p) => made.has(p) && (!starts || starts.get(p) === made.get(p)));
+}
