@@ -13,13 +13,14 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 // Processes { pid: { ppid, name, cmd, ports } }, terminals { address: { ... } } and what
 // mods share: all of it outlives a restart of Herdr.
 function computer() {
-  const pc = { procs: {}, terms: {}, shared: {}, toasts: [], last: 1000, tableFails: false, onRun: null };
-  pc.start = (cmd, ports, more = {}) => { const pid = ++pc.last; pc.procs[pid] = { ppid: 1, name: "node.exe", cmd, ports, ...more }; return pid; };
+  const pc = { procs: {}, terms: {}, shared: {}, toasts: [], last: 1000, clock: 0, tableFails: false, onRun: null };
+  pc.start = (cmd, ports, more = {}) => { const pid = ++pc.last; pc.procs[pid] = { ppid: 1, born: ++pc.clock, name: "node.exe", cmd, ports, ...more }; return pid; };
   pc.end = (pid) => { delete pc.procs[pid]; for (const [a, t] of Object.entries(pc.terms)) if (t.pid === pid) delete pc.terms[a]; };
   pc.tunnel = (port) => Object.values(pc.terms).find((t) => t.name === `share-${port}`);
   const ok = (stdout = "") => ({ code: 0, stdout, stderr: "" }), no = { code: 1, stdout: "", stderr: "no" };
   pc.exec = async (cmd, args) => {
     if (cmd === "netstat") return ok(Object.entries(pc.procs).flatMap(([pid, p]) => p.ports.map((n) => `  TCP    127.0.0.1:${n}    0.0.0.0:0    LISTENING    ${pid}`)).join("\n"));
+    if (cmd === "powershell" && /StartTime/.test(args.at(-1))) return ok(args.at(-1).match(/in ([\d,]+)/)[1].split(",").filter((p) => pc.procs[p]).map((p) => `${p} ${pc.procs[p].born}`).join("\r\n"));
     if (cmd === "powershell") return pc.tableFails ? no : ok(JSON.stringify(Object.entries(pc.procs).map(([pid, p]) => ({ ProcessId: Number(pid), ParentProcessId: p.ppid, Name: p.name, CommandLine: p.cmd }))));
     if (cmd === "taskkill") { pc.end(Number(args[1])); return ok(); }
     return ok(); // cloudflared --version
@@ -127,9 +128,25 @@ test("ended even when the process table can't be read", async () => {
   await app.reload();
   assert.equal(pc.tunnel(3000), undefined);
 });
+for (const [what, cmd] of [["another", B], ["the same", A]]) {
+  test(`ended when a newcomer with ${what} command line was given the shared server's pid between two scans`, async () => {
+    const { pc, pid, app } = await shared({ hidden: true });
+    pc.end(pid); pc.procs[pid] = { ppid: 1, born: ++pc.clock, name: "node.exe", cmd, ports: [3000] };
+    await app.reload();
+    assert.equal(pc.tunnel(3000), undefined);
+  });
+}
+test("ended when a newcomer was given the pid of a worker that shared the port", async () => {
+  const pc = computer(); pc.start(A, [3000]);
+  const worker = pc.start(A, [3000]), app = await herdr(pc);
+  await app.share(3000);
+  pc.end(worker); pc.procs[worker] = { ppid: 1, born: ++pc.clock, name: "node.exe", cmd: B, ports: [3000] };
+  await app.reload();
+  assert.equal(pc.tunnel(3000), undefined);
+});
 test("ended when the newcomer was given the shared server's pid while Herdr was closed", async () => {
   const { pc, pid } = await shared();
-  pc.procs[pid].cmd = B;
+  pc.end(pid); pc.procs[pid] = { ppid: 1, born: ++pc.clock, name: "node.exe", cmd: B, ports: [3000] };
   await herdr(pc);
   assert.equal(pc.tunnel(3000), undefined);
 });
@@ -178,6 +195,14 @@ test("kept by Restart, on every port of that server; then tied to the new proces
   pc.end(app.on(3000).pid); pc.start(B, [3000, 3001]);
   await app.reload();
   assert.deepEqual([pc.tunnel(3000), pc.tunnel(3001)], [undefined, undefined]);
+});
+test("kept by Restart when the new process is given the old one's pid", async () => {
+  const { pc, pid, app } = await shared();
+  pc.onRun = () => { pc.last = pid - 1; return { ports: [3000] }; };
+  app.mod.restart(app.on(3000), app.cx); await app.settle();
+  assert.equal(app.on(3000).pid, pid);
+  await app.reload(); await app.reload();
+  assert.ok(pc.tunnel(3000));
 });
 test("kept by Restart when the server is slow to listen, or listens from a child process", async () => {
   const { pc, app } = await shared();
